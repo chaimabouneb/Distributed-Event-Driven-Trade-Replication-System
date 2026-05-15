@@ -1,0 +1,204 @@
+services:
+
+  # ─────────────────────────────────────────────
+  # MESSAGE BROKER — RabbitMQ
+  # ─────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "15692:15692"
+
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./monitoring/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./monitoring/rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # DATABASE — PostgreSQL
+  # ─────────────────────────────────────────────
+  postgres:
+    image: postgres:15
+    container_name: postgres
+
+    ports:
+      - "5432:5432"
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # INGESTION SERVICE
+  # ─────────────────────────────────────────────
+  ingestion-service:
+    build:
+      context: ./ingestion-service
+
+    container_name: ingestion-service
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - .env
+
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # REPLICATION SERVICE
+  # ─────────────────────────────────────────────
+  replication-service:
+    build:
+      context: ./replication-service
+
+    container_name: replication-service
+
+    env_file:
+      - .env
+
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+      postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # WORKER SERVICE (SCALABLE)
+  # SCALE USING:
+  # docker compose up --scale worker-service=5
+  # ─────────────────────────────────────────────
+  worker-service:
+    build:
+      context: ./worker-service
+
+    env_file:
+      - .env
+
+    environment:
+      METRICS_PORT: "8002"
+
+    expose:
+      - "8002"
+
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+      postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # MONITORING — Prometheus
+  # ─────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.48.0
+
+    container_name: prometheus
+
+    ports:
+      - "9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+  # ─────────────────────────────────────────────
+  # MONITORING — Grafana
+  # ─────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.2.0
+
+    container_name: grafana
+
+    ports:
+      - "3000:3000"
+
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+    depends_on:
+      - prometheus
+
+    restart: unless-stopped
+
+    networks:
+      - copytrade_net
+
+# ─────────────────────────────────────────────
+# VOLUMES
+# ─────────────────────────────────────────────
+volumes:
+  rabbitmq_data:
+  postgres_data:
+  grafana_data:
+
+# ─────────────────────────────────────────────
+# NETWORKS
+# ─────────────────────────────────────────────
+networks:
+  copytrade_net:
+    driver: bridge

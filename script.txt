@@ -1,0 +1,5 @@
+bash 
+mkdir -p /home/claude/copytrade/{ingestion-service,replication-service,worker-service,monitoring/grafana/dashboards,monitoring/grafana/provisioning/datasources,monitoring/grafana/provisioning/dashboards,monitoring/prometheus,postgres,scripts,load-test}
+Sortie
+
+exit code 0
