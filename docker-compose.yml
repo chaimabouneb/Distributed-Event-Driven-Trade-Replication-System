@@ -1,0 +1,174 @@
+
+# FinPulse — Copy-Trade Orchestration Platform
+# Architecture V1 (Layered) + V3 (Pub-Sub) + V4 (Master-Slave Workers)
+
+services:
+
+  # ─── INFRASTRUCTURE ────────────────────────────────────────────────────────
+
+  redis:
+    image: redis:7-alpine
+    container_name: finpulse-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: finpulse-postgres
+    environment:
+      POSTGRES_DB: finpulse
+      POSTGRES_USER: finpulse
+      POSTGRES_PASSWORD: finpulse_secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finpulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ─── PRESENTATION LAYER ─────────────────────────────────────────────────────
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: presentation/Dockerfile
+    container_name: finpulse-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://finpulse:finpulse_secret@postgres:5432/finpulse
+      - JWT_SECRET=change_me_in_production
+      - JURISDICTION_MODE=${JURISDICTION_MODE:-disabled}
+      - REGULATION_SOURCE=${REGULATION_SOURCE:-global.json}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./presentation:/app/presentation
+      - ./application:/app/application
+      - ./domain:/app/domain
+      - ./infrastructure:/app/infrastructure
+      - ./config:/app/config
+
+  # ─── APPLICATION LAYER — Workers (V4 Master-Slave) ──────────────────────────
+  # 3 workers explicites avec WORKER_ID injecté pour le partitionnement hash % N
+
+  worker-0:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+    container_name: finpulse-worker-0
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://finpulse:finpulse_secret@postgres:5432/finpulse
+      - WORKER_ID=0
+      - WORKER_COUNT=3
+      - JURISDICTION_MODE=${JURISDICTION_MODE:-disabled}
+      - REGULATION_SOURCE=${REGULATION_SOURCE:-global.json}
+      - TERRITORY=${TERRITORY:-global}
+      - EXCHANGE=${EXCHANGE:-binance}
+      - STRATEGY=${STRATEGY:-momentum}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./workers:/app/workers
+      - ./application:/app/application
+      - ./domain:/app/domain
+      - ./infrastructure:/app/infrastructure
+      - ./config:/app/config
+
+ 
+ 
+  # worker-1:
+  #   build:
+  #     context: .
+  #     dockerfile: workers/Dockerfile
+  #   container_name: finpulse-worker-1
+  #   environment:
+  #     - REDIS_URL=redis://redis:6379
+  #     - DATABASE_URL=postgresql://finpulse:finpulse_secret@postgres:5432/finpulse
+  #     - WORKER_ID=1
+  #     - WORKER_COUNT=3
+  #     - JURISDICTION_MODE=${JURISDICTION_MODE:-disabled}
+  #     - REGULATION_SOURCE=${REGULATION_SOURCE:-global.json}
+  #     - TERRITORY=${TERRITORY:-global}
+  #     - EXCHANGE=${EXCHANGE:-binance}
+  #     - STRATEGY=${STRATEGY:-momentum}
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #     postgres:
+  #       condition: service_healthy
+  #   volumes:
+  #     - ./workers:/app/workers
+  #     - ./application:/app/application
+  #     - ./domain:/app/domain
+  #     - ./infrastructure:/app/infrastructure
+  #     - ./config:/app/config
+
+  # worker-2:
+  #   build:
+  #     context: .
+  #     dockerfile: workers/Dockerfile
+  #   container_name: finpulse-worker-2
+  #   environment:
+  #     - REDIS_URL=redis://redis:6379
+  #     - DATABASE_URL=postgresql://finpulse:finpulse_secret@postgres:5432/finpulse
+  #     - WORKER_ID=2
+  #     - WORKER_COUNT=3
+  #     - JURISDICTION_MODE=${JURISDICTION_MODE:-disabled}
+  #     - REGULATION_SOURCE=${REGULATION_SOURCE:-global.json}
+  #     - TERRITORY=${TERRITORY:-global}
+  #     - EXCHANGE=${EXCHANGE:-binance}
+  #     - STRATEGY=${STRATEGY:-momentum}
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #     postgres:
+  #       condition: service_healthy
+  #   volumes:
+  #     - ./workers:/app/workers
+  #     - ./application:/app/application
+  #     - ./domain:/app/domain
+  #     - ./infrastructure:/app/infrastructure
+  #     - ./config:/app/config
+
+  # ─── CONFIG SERVICE (Feature Flags — V2) ────────────────────────────────────
+
+  config-service:
+    build:
+      context: .
+      dockerfile: config/Dockerfile
+    container_name: finpulse-config
+    ports:
+      - "8001:8001"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://finpulse:finpulse_secret@postgres:5432/finpulse
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+volumes:
+  redis_data:
+  postgres_data:

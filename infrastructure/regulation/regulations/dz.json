@@ -1,0 +1,13 @@
+{
+  "territory": "DZ",
+  "description": "Configuration B — Juridiction Algérie (SC-V2 : 1 fichier JSON créé, 0 code modifié)",
+  "rules": [
+    {
+      "rule_id": "DZ-001",
+      "territory": "DZ",
+      "instrument_blacklist": ["DOGE/USDT", "SHIB/USDT", "LUNA/USDT"],
+      "max_order_size": 5000.0,
+      "effective_date": "2025-06-01"
+    }
+  ]
+}

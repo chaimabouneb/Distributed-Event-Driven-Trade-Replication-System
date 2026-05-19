@@ -1,0 +1,13 @@
+{
+  "territory": "global",
+  "description": "Configuration A — International, règles minimales",
+  "rules": [
+    {
+      "rule_id": "GLB-001",
+      "territory": "global",
+      "instrument_blacklist": [],
+      "max_order_size": 100000.0,
+      "effective_date": "2025-01-01"
+    }
+  ]
+}

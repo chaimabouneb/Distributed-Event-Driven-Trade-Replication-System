@@ -1,0 +1,6 @@
+{
+  "territory": "DZ",
+  "max_order_size": 5000,
+  "blacklisted_instruments": ["DOGE/USDT", "SHIB/USDT"],
+  "allowed_instruments": ["BTC/USDT", "ETH/USDT", "BNB/USDT"]
+}
