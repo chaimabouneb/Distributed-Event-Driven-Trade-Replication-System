@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 # ─────────────────────────────────────────────
 # CONFIG
 # ─────────────────────────────────────────────
-RABBITMQ_URL   = os.getenv("CELERY_BROKER_URL", "amqp://admin:admin123@rabbitmq:5672//")
+RABBITMQ_URL   = os.getenv("CELERY_BROKER_URL", "amqp://admin:admin123@rabbitmq:5672/%2F")
 DATABASE_URL   = os.getenv("DATABASE_URL", "postgresql://copytrade:copytrade123@postgres:5432/copytrade")
 TRADE_SIGNALS_QUEUE = "trade_signals"
 
@@ -309,3 +309,5 @@ def stats():
         }
     finally:
         release_conn(conn)
+
+RABBITMQ_URL = RABBITMQ_URL.replace('5672//', '5672/%2F')

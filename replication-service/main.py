@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 # ─────────────────────────────────────────────
 # CONFIG
 # ─────────────────────────────────────────────
-RABBITMQ_URL          = os.getenv("CELERY_BROKER_URL", "amqp://admin:admin123@rabbitmq:5672//")
+RABBITMQ_URL          = os.getenv("CELERY_BROKER_URL", "amqp://admin:admin123@rabbitmq:5672/%2F")
 DATABASE_URL          = os.getenv("DATABASE_URL", "postgresql://copytrade:copytrade123@postgres:5432/copytrade")
 FOLLOWER_COUNT        = int(os.getenv("FOLLOWER_COUNT", "50000"))
 TRADE_SIGNALS_QUEUE   = "trade_signals"
@@ -237,3 +237,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+RABBITMQ_URL = RABBITMQ_URL.replace('5672//', '5672/%2F')
